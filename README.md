@@ -138,11 +138,18 @@ python manage.py fetch_issues --pages 2 --languages Python Go JavaScript TypeScr
 
 En prod, sans Celery :
 
-```text
-https://opentoall.onrender.com/internal/fetch-issues/?token=FETCH_ISSUES_TOKEN&pages=1
+```bash
+curl -H "X-Fetch-Token: $FETCH_ISSUES_TOKEN" \\
+  "https://opentoall.onrender.com/internal/fetch-issues/?pages=1"
 ```
 
-Réponse attendue : **202**.
+Réponse attendue : **202**. Dans cron-job.org, ajoute l'en-tête `X-Fetch-Token`
+dans les options avancées du job.
+
+Le paramètre `?token=` reste accepté par défaut (déprécié : les query strings
+finissent dans les logs d'accès, et un avertissement est journalisé). Pour le
+refuser (403), mets `FETCH_ISSUES_ALLOW_QUERY_TOKEN=False` une fois le cron
+passé à l'en-tête.
 
 ### Les deux crons (Render + cron-job.org)
 

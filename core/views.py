@@ -1,3 +1,4 @@
+import hmac
 import logging
 from urllib.parse import urlencode
 
@@ -508,8 +509,11 @@ def health(request):
 def fetch_issues_trigger(request):
     """Cron-friendly ingestion endpoint (Render free → cron-job.org).
 
-    Auth: ``?token=…`` or header ``X-Fetch-Token: …`` must match
-    ``FETCH_ISSUES_TOKEN``. Returns 503 if the token is not configured.
+    Auth: header ``X-Fetch-Token: …`` must match ``FETCH_ISSUES_TOKEN``
+    (compared in constant time). The legacy ``?token=…`` form is still
+    accepted while ``FETCH_ISSUES_ALLOW_QUERY_TOKEN`` is true (deprecated:
+    query strings end up in access logs). Returns 503 if the token is not
+    configured.
 
     The heavy GitHub crawl runs in a background thread so the HTTP response
     returns quickly (Render / cron free tiers time out long requests).
@@ -522,13 +526,15 @@ def fetch_issues_trigger(request):
             content_type="text/plain",
         )
 
-    provided = (
-        request.headers.get("X-Fetch-Token")
-        or request.GET.get("token")
-        or request.POST.get("token")
-        or ""
-    )
-    if provided != expected:
+    provided = request.headers.get("X-Fetch-Token") or ""
+    if not provided and getattr(settings, "FETCH_ISSUES_ALLOW_QUERY_TOKEN", True):
+        provided = request.GET.get("token") or request.POST.get("token") or ""
+        if provided:
+            logger.warning(
+                "fetch-issues: token passed in the query string is deprecated; "
+                "send the X-Fetch-Token header instead."
+            )
+    if not hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
         return HttpResponseForbidden("Invalid token.")
 
     pages = request.GET.get("pages") or request.POST.get("pages") or "1"
@@ -549,10 +555,7 @@ def fetch_issues_trigger(request):
         count = ingest_issues(pages=pages)
         return JsonResponse({"ok": True, "processed": count, "pages": pages})
 
-    import logging
     import threading
-
-    logger = logging.getLogger(__name__)
 
     def _run():
         try:
