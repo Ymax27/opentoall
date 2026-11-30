@@ -320,6 +320,9 @@ GITHUB_PAT = os.getenv("GITHUB_PAT", "")
 # Shared secret for the cron-triggered ingestion endpoint (Render free tier).
 # Generate with: python -c "import secrets; print(secrets.token_urlsafe(32))"
 FETCH_ISSUES_TOKEN = os.getenv("FETCH_ISSUES_TOKEN", "")
+# Accept the legacy ?token= query parameter (deprecated: it ends up in access
+# logs). Set to False once the cron sends the X-Fetch-Token header instead.
+FETCH_ISSUES_ALLOW_QUERY_TOKEN = env_bool("FETCH_ISSUES_ALLOW_QUERY_TOKEN", True)
 
 
 # ---------------------------------------------------------------------------

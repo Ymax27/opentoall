@@ -789,3 +789,44 @@ def test_get_still_raises_on_rate_limit(monkeypatch):
     monkeypatch.setattr("core.services.github_client.httpx.get", lambda *a, **k: Limited())
     with pytest.raises(github_client.GitHubRateLimitError):
         github_client._get("https://api.github.com/x", context="t")
+
+
+@pytest.fixture
+def _no_ingest(monkeypatch):
+    monkeypatch.setattr("core.tasks.ingest_issues", lambda **kw: 0)
+
+
+@pytest.mark.django_db
+def test_fetch_issues_header_token_accepted(client, settings, _no_ingest):
+    settings.FETCH_ISSUES_TOKEN = "secret-token"
+    settings.FETCH_ISSUES_ALLOW_QUERY_TOKEN = False
+    resp = client.get(
+        reverse("fetch_issues_trigger"), {"sync": "1"}, HTTP_X_FETCH_TOKEN="secret-token"
+    )
+    assert resp.status_code == 200
+
+
+@pytest.mark.django_db
+def test_fetch_issues_query_token_rejected_when_disabled(client, settings, _no_ingest):
+    settings.FETCH_ISSUES_TOKEN = "secret-token"
+    settings.FETCH_ISSUES_ALLOW_QUERY_TOKEN = False
+    resp = client.get(reverse("fetch_issues_trigger"), {"token": "secret-token", "sync": "1"})
+    assert resp.status_code == 403
+
+
+@pytest.mark.django_db
+def test_fetch_issues_query_token_warns_when_allowed(client, settings, _no_ingest, monkeypatch):
+    settings.FETCH_ISSUES_TOKEN = "secret-token"
+    settings.FETCH_ISSUES_ALLOW_QUERY_TOKEN = True
+    warnings = []
+    monkeypatch.setattr("core.views.logger.warning", lambda msg, *a, **k: warnings.append(msg))
+    resp = client.get(reverse("fetch_issues_trigger"), {"token": "secret-token", "sync": "1"})
+    assert resp.status_code == 200
+    assert any("deprecated" in w for w in warnings)
+
+
+@pytest.mark.django_db
+def test_fetch_issues_non_ascii_token_is_403(client, settings):
+    settings.FETCH_ISSUES_TOKEN = "secret-token"
+    resp = client.get(reverse("fetch_issues_trigger"), HTTP_X_FETCH_TOKEN="s\u00e9c")
+    assert resp.status_code == 403
